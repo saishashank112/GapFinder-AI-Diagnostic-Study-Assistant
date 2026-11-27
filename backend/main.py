@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import List
@@ -544,10 +546,10 @@ def dashboard(
 
 
 # ---------------------------------------------------------------------------
-# Serve Compiled React SPA (when frontend/dist exists)
+# Serve Compiled React SPA (local/non-Vercel hosting when frontend/dist exists)
 # ---------------------------------------------------------------------------
 
-if settings.frontend_dist_dir.exists():
+if not os.getenv("VERCEL") and settings.frontend_dist_dir.exists():
     assets_dir = settings.frontend_dist_dir / "assets"
     if assets_dir.exists():
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
