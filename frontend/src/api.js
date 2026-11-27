@@ -64,7 +64,9 @@ async function request(path, options = {}) {
 
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
-    if (typeof data?.detail === 'string') {
+    if (res.status === 413) {
+      message = 'Upload exceeds serverless request limit (4.5 MB). Please retry PDF upload or split large text files.';
+    } else if (typeof data?.detail === 'string') {
       message = data.detail;
     } else if (Array.isArray(data?.detail)) {
       message = data.detail
@@ -103,16 +105,69 @@ export const api = {
     }),
 
   listDocuments: () => request('/api/documents'),
-  uploadDocuments: (docType, files) => {
-    const formData = new FormData();
-    formData.append('doc_type', docType);
-    for (const f of files) {
-      formData.append('files', f);
+  uploadDocuments: async (docType, files) => {
+    const MAX_DIRECT_BYTES = 3 * 1024 * 1024;
+    const fileList = Array.from(files || []);
+    const smallFiles = [];
+    const largePdfs = [];
+
+    for (const f of fileList) {
+      if (f.size > MAX_DIRECT_BYTES && /\.pdf$/i.test(f.name)) {
+        largePdfs.push(f);
+      } else {
+        smallFiles.push(f);
+      }
     }
-    return request('/api/documents/upload', {
-      method: 'POST',
-      body: formData,
-    });
+
+    let lastResponse = { uploaded: [], topics: [] };
+    const allUploaded = [];
+
+    if (smallFiles.length > 0) {
+      const totalSmallBytes = smallFiles.reduce((sum, f) => sum + (f.size || 0), 0);
+      if (totalSmallBytes <= MAX_DIRECT_BYTES) {
+        const formData = new FormData();
+        formData.append('doc_type', docType);
+        for (const f of smallFiles) {
+          formData.append('files', f);
+        }
+        lastResponse = await request('/api/documents/upload', {
+          method: 'POST',
+          body: formData,
+        });
+        allUploaded.push(...(lastResponse.uploaded || []));
+      } else {
+        for (const f of smallFiles) {
+          const formData = new FormData();
+          formData.append('doc_type', docType);
+          formData.append('files', f);
+          lastResponse = await request('/api/documents/upload', {
+            method: 'POST',
+            body: formData,
+          });
+          allUploaded.push(...(lastResponse.uploaded || []));
+        }
+      }
+    }
+
+    if (largePdfs.length > 0) {
+      const { extractPdfPagesClient } = await import('./utils/pdfClientExtract');
+      for (const pdfFile of largePdfs) {
+        const parsed = await extractPdfPagesClient(pdfFile);
+        lastResponse = await request('/api/documents/ingest-pages', {
+          method: 'POST',
+          body: JSON.stringify({
+            doc_type: docType,
+            documents: [parsed],
+          }),
+        });
+        allUploaded.push(...(lastResponse.uploaded || []));
+      }
+    }
+
+    return {
+      uploaded: allUploaded,
+      topics: lastResponse.topics || [],
+    };
   },
   getDocumentChunks: (docId) => request(`/api/documents/${docId}/chunks`),
   updateDocumentsCategory: (documentIds, docType) =>

@@ -119,6 +119,22 @@ class DocumentCategoryUpdateRequest(BaseModel):
     doc_type: Literal["notes", "syllabus", "past_paper"]
 
 
+class ParsedPageItem(BaseModel):
+    page_number: int = Field(ge=1)
+    text: str
+    headings: List[str] = Field(default_factory=list)
+
+
+class ParsedDocumentItem(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    pages: List[ParsedPageItem] = Field(min_length=1)
+
+
+class IngestParsedDocumentsRequest(BaseModel):
+    doc_type: Literal["notes", "syllabus", "past_paper"]
+    documents: List[ParsedDocumentItem] = Field(min_length=1)
+
+
 class QuizGenerateRequest(BaseModel):
     topic_ids: Optional[List[int]] = None
     document_ids: Optional[List[int]] = None

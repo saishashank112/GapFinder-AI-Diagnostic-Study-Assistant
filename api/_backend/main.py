@@ -29,11 +29,17 @@ from .diagnostic import (
     serialize_topics,
     submit_and_evaluate_quiz,
 )
-from .ingestion import ALLOWED_DOC_TYPES, clear_user_workspace, ingest_document_file
+from .ingestion import (
+    ALLOWED_DOC_TYPES,
+    clear_user_workspace,
+    ingest_document_file,
+    ingest_parsed_document,
+)
 from .models import (
     ApiKeyConfigRequest,
     AuthResponse,
     DocumentCategoryUpdateRequest,
+    IngestParsedDocumentsRequest,
     LoginRequest,
     QuizGenerateRequest,
     QuizSubmitRequest,
@@ -245,6 +251,47 @@ async def upload_document(
             raise HTTPException(status_code=400, detail=str(exc))
 
     # Automatically rebuild the Topic Map from the user's uploaded PDFs/documents
+    topics = []
+    try:
+        topics = build_topic_map_and_weightage(db, current_user.id)
+    except ValueError:
+        topics = []
+
+    return {"uploaded": ingested, "topics": topics}
+
+
+@app.post("/api/documents/ingest-pages")
+def ingest_parsed_documents_endpoint(
+    payload: IngestParsedDocumentsRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ingested = []
+    for doc_item in payload.documents:
+        page_tuples = [
+            (p.page_number, p.text, list(p.headings or []))
+            for p in doc_item.pages
+        ]
+        try:
+            doc = ingest_parsed_document(
+                db=db,
+                user_id=current_user.id,
+                filename=doc_item.filename,
+                doc_type=payload.doc_type,
+                pages=page_tuples,
+            )
+            ingested.append(
+                {
+                    "id": doc.id,
+                    "filename": doc.filename,
+                    "doc_type": doc.doc_type,
+                    "page_count": doc.page_count,
+                    "chunk_count": doc.chunk_count,
+                }
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
     topics = []
     try:
         topics = build_topic_map_and_weightage(db, current_user.id)

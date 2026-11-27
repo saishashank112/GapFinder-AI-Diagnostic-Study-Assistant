@@ -227,6 +227,29 @@ def test_any_pdf_auto_topics_and_full_closed_loop(client: TestClient):
     docs_after = client.get("/api/documents", headers=headers).json()["documents"]
     assert any(d["id"] == syl_doc_id and d["doc_type"] == "notes" for d in docs_after)
 
+    # 7c. Client-extracted pages ingestion endpoint (handles large PDFs on serverless hosts)
+    ingest_pages_res = client.post(
+        "/api/documents/ingest-pages",
+        json={
+            "doc_type": "notes",
+            "documents": [
+                {
+                    "filename": "large_client_extracted.pdf",
+                    "pages": [
+                        {
+                            "page_number": 1,
+                            "text": "Attention Mechanisms\nScaled dot-product attention computes query-key similarity weights.",
+                            "headings": ["Attention Mechanisms"],
+                        }
+                    ],
+                }
+            ],
+        },
+        headers=headers,
+    )
+    assert ingest_pages_res.status_code == 200
+    assert ingest_pages_res.json()["uploaded"][0]["filename"] == "large_client_extracted.pdf"
+
     # 8. Reset workspace clears all docs, topics, and attempts cleanly
     reset_res = client.delete("/api/documents/reset/all", headers=headers)
     assert reset_res.status_code == 200

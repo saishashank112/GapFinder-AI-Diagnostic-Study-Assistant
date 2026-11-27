@@ -193,37 +193,34 @@ def _extract_text_pages(file_path: Path) -> List[Tuple[int, str, List[str]]]:
     return pages
 
 
-def extract_chunks_with_metadata(
-    file_path: Path,
+def chunk_extracted_pages(
+    pages: List[Tuple[int, str, List[str]]],
     filename: str,
     doc_type: str,
     chunk_size: int = 620,
     step: int = 500,
 ) -> Tuple[int, List[Dict[str, Any]]]:
     """
-    Extract page-level text and split into overlapping chunks (~620 chars, ~120 overlap)
+    Split extracted (page_number, page_text, headings) tuples into overlapping chunks
     tagged with filename, doc_type, page_number, and section_heading.
     """
-    ext = file_path.suffix.lower()
-    if ext == ".pdf":
-        pages = _extract_pdf_pages(file_path)
-    else:
-        pages = _extract_text_pages(file_path)
-
     chunks: List[Dict[str, Any]] = []
     current_heading = Path(filename).stem.replace("_", " ").replace("-", " ").strip() or "General"
     chunk_counter = 0
 
     for page_num, page_text, detected_headings in pages:
+        clean_page_text = (page_text or "").strip()
+        if not clean_page_text:
+            continue
         if detected_headings:
             current_heading = detected_headings[0]
         else:
-            current_heading = _detect_section_heading(page_text, current_heading)
+            current_heading = _detect_section_heading(clean_page_text, current_heading)
 
-        if len(page_text) <= chunk_size:
+        if len(clean_page_text) <= chunk_size:
             chunks.append(
                 {
-                    "text": page_text,
+                    "text": clean_page_text,
                     "filename": filename,
                     "doc_type": doc_type,
                     "page_number": page_num,
@@ -235,14 +232,14 @@ def extract_chunks_with_metadata(
             continue
 
         start = 0
-        text_len = len(page_text)
+        text_len = len(clean_page_text)
         while start < text_len:
             end = min(text_len, start + chunk_size)
             if end < text_len:
-                ws = page_text.find(" ", end)
+                ws = clean_page_text.find(" ", end)
                 if ws != -1 and ws - end <= 40:
                     end = ws
-            piece = page_text[start:end].strip()
+            piece = clean_page_text[start:end].strip()
             if piece:
                 local_heading = current_heading
                 for h in detected_headings:
@@ -270,55 +267,56 @@ def extract_chunks_with_metadata(
     return len(pages), chunks
 
 
-def ingest_document_file(
-    db: Session,
-    user_id: int,
+def extract_chunks_with_metadata(
+    file_path: Path,
     filename: str,
     doc_type: str,
-    file_bytes: bytes,
+    chunk_size: int = 620,
+    step: int = 500,
+) -> Tuple[int, List[Dict[str, Any]]]:
+    """
+    Extract page-level text and split into overlapping chunks (~620 chars, ~120 overlap)
+    tagged with filename, doc_type, page_number, and section_heading.
+    """
+    ext = file_path.suffix.lower()
+    if ext == ".pdf":
+        pages = _extract_pdf_pages(file_path)
+    else:
+        pages = _extract_text_pages(file_path)
+    return chunk_extracted_pages(pages, filename, doc_type, chunk_size=chunk_size, step=step)
+
+
+def _persist_document_chunks(
+    db: Session,
+    user_id: int,
+    clean_filename: str,
+    doc_type: str,
+    file_path_str: str,
+    page_count: int,
+    raw_chunks: List[Dict[str, Any]],
 ) -> Document:
-    """Persist uploaded document to disk, extract chunks, save to SQLite, and index in ChromaDB."""
-    if doc_type not in ALLOWED_DOC_TYPES:
-        raise ValueError(f"Unsupported document type '{doc_type}'. Expected one of {sorted(ALLOWED_DOC_TYPES)}.")
-
-    safe_name = Path(filename).name.replace(" ", "_")
-    ext = Path(safe_name).suffix.lower()
-    if ext not in {".pdf", ".txt", ".md"}:
-        raise ValueError("Only .pdf, .txt, and .md files are supported.")
-
-    user_upload_dir = settings.uploads_dir / f"user_{user_id}"
-    user_upload_dir.mkdir(parents=True, exist_ok=True)
-    unique_prefix = uuid.uuid4().hex[:8]
-    saved_path = user_upload_dir / f"{unique_prefix}_{safe_name}"
-    saved_path.write_bytes(file_bytes)
-
-    page_count, raw_chunks = extract_chunks_with_metadata(saved_path, Path(filename).name, doc_type)
-    if not raw_chunks:
-        saved_path.unlink(missing_ok=True)
-        raise ValueError(
-            f"No selectable text could be extracted from '{filename}'. If this is a scanned image PDF, please upload a text-searchable PDF or .txt file."
-        )
-
+    """Persist Document and DocumentChunk rows in SQLite and index vectors."""
     existing_docs = (
         db.query(Document)
-        .filter(Document.user_id == user_id, Document.filename == Path(filename).name, Document.doc_type == doc_type)
+        .filter(Document.user_id == user_id, Document.filename == clean_filename, Document.doc_type == doc_type)
         .all()
     )
     for old_doc in existing_docs:
         old_ids = [c.chroma_id for c in old_doc.chunks]
         rag_engine.delete_document_chunks(old_ids)
-        try:
-            Path(old_doc.file_path).unlink(missing_ok=True)
-        except Exception:
-            pass
+        if old_doc.file_path:
+            try:
+                Path(old_doc.file_path).unlink(missing_ok=True)
+            except Exception:
+                pass
         db.delete(old_doc)
     db.flush()
 
     doc_record = Document(
         user_id=user_id,
-        filename=Path(filename).name,
+        filename=clean_filename,
         doc_type=doc_type,
-        file_path=str(saved_path),
+        file_path=file_path_str,
         page_count=max(1, page_count),
         chunk_count=len(raw_chunks),
     )
@@ -353,6 +351,76 @@ def ingest_document_file(
     db.refresh(doc_record)
     rag_engine.upsert_chunks(chroma_records)
     return doc_record
+
+
+def ingest_document_file(
+    db: Session,
+    user_id: int,
+    filename: str,
+    doc_type: str,
+    file_bytes: bytes,
+) -> Document:
+    """Persist uploaded document to disk, extract chunks, save to SQLite, and index in ChromaDB."""
+    if doc_type not in ALLOWED_DOC_TYPES:
+        raise ValueError(f"Unsupported document type '{doc_type}'. Expected one of {sorted(ALLOWED_DOC_TYPES)}.")
+
+    safe_name = Path(filename).name.replace(" ", "_")
+    ext = Path(safe_name).suffix.lower()
+    if ext not in {".pdf", ".txt", ".md"}:
+        raise ValueError("Only .pdf, .txt, and .md files are supported.")
+
+    user_upload_dir = settings.uploads_dir / f"user_{user_id}"
+    user_upload_dir.mkdir(parents=True, exist_ok=True)
+    unique_prefix = uuid.uuid4().hex[:8]
+    saved_path = user_upload_dir / f"{unique_prefix}_{safe_name}"
+    saved_path.write_bytes(file_bytes)
+
+    clean_filename = Path(filename).name
+    page_count, raw_chunks = extract_chunks_with_metadata(saved_path, clean_filename, doc_type)
+    if not raw_chunks:
+        saved_path.unlink(missing_ok=True)
+        raise ValueError(
+            f"No selectable text could be extracted from '{filename}'. If this is a scanned image PDF, please upload a text-searchable PDF or .txt file."
+        )
+
+    return _persist_document_chunks(
+        db=db,
+        user_id=user_id,
+        clean_filename=clean_filename,
+        doc_type=doc_type,
+        file_path_str=str(saved_path),
+        page_count=page_count,
+        raw_chunks=raw_chunks,
+    )
+
+
+def ingest_parsed_document(
+    db: Session,
+    user_id: int,
+    filename: str,
+    doc_type: str,
+    pages: List[Tuple[int, str, List[str]]],
+) -> Document:
+    """Ingest client-extracted document pages (bypasses binary upload size limits cleanly)."""
+    if doc_type not in ALLOWED_DOC_TYPES:
+        raise ValueError(f"Unsupported document type '{doc_type}'. Expected one of {sorted(ALLOWED_DOC_TYPES)}.")
+
+    clean_filename = Path(filename).name
+    page_count, raw_chunks = chunk_extracted_pages(pages, clean_filename, doc_type)
+    if not raw_chunks:
+        raise ValueError(
+            f"No selectable text could be extracted from '{filename}'. If this is a scanned image PDF, please upload a text-searchable PDF or .txt file."
+        )
+
+    return _persist_document_chunks(
+        db=db,
+        user_id=user_id,
+        clean_filename=clean_filename,
+        doc_type=doc_type,
+        file_path_str="",
+        page_count=page_count,
+        raw_chunks=raw_chunks,
+    )
 
 
 def clear_user_workspace(db: Session, user_id: int) -> None:
