@@ -1,0 +1,909 @@
+@import "tailwindcss";
+
+@property --value {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --glass-glow {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+/* ==========================================================================
+   GAPFINDER AI — SMOKED GRAPHITE GLASSMORPHISM DESIGN SYSTEM
+   ========================================================================== */
+:root {
+  color-scheme: dark;
+
+  /* Core Smoked-Graphite Ramp */
+  --bg-deepest: #0f0f10;
+  --bg-primary: #141415;
+  --bg-secondary: #19191b;
+  --bg-tertiary: #232325;
+
+  /* Translucent Smoked-Graphite Glass Layers */
+  --glass-subtle: rgba(255, 255, 255, 0.035);
+  --glass-base: rgba(25, 25, 28, 0.72);
+  --glass-elevated: rgba(31, 31, 35, 0.78);
+  --glass-nav: rgba(20, 20, 22, 0.8);
+  --glass-modal: rgba(25, 25, 27, 0.92);
+
+  /* Crisp Hairlines & Subtle Specular Top Highlights */
+  --glass-border: rgba(237, 237, 237, 0.08);
+  --glass-border-strong: rgba(237, 237, 237, 0.14);
+  --glass-inset: rgba(255, 255, 255, 0.07);
+  --glass-shadow: 0 8px 28px rgba(0, 0, 0, 0.34);
+  --glass-shadow-hover: 0 12px 32px rgba(0, 0, 0, 0.44);
+
+  /* Disciplined Ice-Blue Accent & Toned Clinical Triage Semantics */
+  --accent-blue: #75a7ff;
+  --accent-emerald: #4cc38a;
+  --accent-amber: #e5a040;
+  --accent-rose: #e5484d;
+
+  /* Quiet Semantic Surface Tokens (No Hue-to-Hue Gradients) */
+  --weak-bg: rgba(229, 72, 77, 0.09);
+  --weak-border: rgba(229, 72, 77, 0.28);
+  --medium-bg: rgba(229, 160, 64, 0.09);
+  --medium-border: rgba(229, 160, 64, 0.28);
+  --strong-bg: rgba(76, 195, 138, 0.09);
+  --strong-border: rgba(76, 195, 138, 0.28);
+  --brand-bg: rgba(117, 167, 255, 0.11);
+  --brand-border: rgba(117, 167, 255, 0.3);
+
+  /* Three Text Roles */
+  --text-primary: #ededed;
+  --text-secondary: #a1a1a6;
+  --text-muted: #7e7e86;
+  --brand-contrast: #0d1320;
+
+  /* Scrollbar */
+  --scrollbar-track: rgba(255, 255, 255, 0.025);
+  --scrollbar-thumb: rgba(237, 237, 237, 0.16);
+
+  /* Nested Radii & Frosted Blur */
+  --radius-sm: 0.5rem;   /* 8px controls */
+  --radius-md: 0.75rem;  /* 12px cards */
+  --radius-lg: 1rem;     /* 16px panels */
+  --radius-xl: 1.25rem;  /* 20px dialogs */
+  --blur-glass: blur(22px) saturate(135%);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  accent-color: var(--accent-blue);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+
+  /* Optional Frosted Light Theme */
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+    --bg-deepest: #f1f2f4;
+    --bg-primary: #f7f7f8;
+    --bg-secondary: #ffffff;
+    --bg-tertiary: #ededef;
+    --glass-subtle: rgba(255, 255, 255, 0.58);
+    --glass-base: rgba(255, 255, 255, 0.76);
+    --glass-elevated: rgba(255, 255, 255, 0.88);
+    --glass-nav: rgba(255, 255, 255, 0.82);
+    --glass-modal: rgba(255, 255, 255, 0.94);
+    --glass-border: rgba(23, 23, 23, 0.09);
+    --glass-border-strong: rgba(23, 23, 23, 0.16);
+    --glass-inset: rgba(255, 255, 255, 0.85);
+    --glass-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+    --glass-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.08);
+    --accent-blue: #2563eb;
+    --accent-emerald: #16a34a;
+    --accent-amber: #d97706;
+    --accent-rose: #dc2626;
+    --weak-bg: rgba(220, 38, 38, 0.08);
+    --weak-border: rgba(220, 38, 38, 0.25);
+    --medium-bg: rgba(217, 119, 6, 0.08);
+    --medium-border: rgba(217, 119, 6, 0.25);
+    --strong-bg: rgba(22, 163, 74, 0.08);
+    --strong-border: rgba(22, 163, 74, 0.25);
+    --brand-bg: rgba(37, 99, 235, 0.09);
+    --brand-border: rgba(37, 99, 235, 0.26);
+    --text-primary: #171717;
+    --text-secondary: #525252;
+    --text-muted: #737373;
+    --brand-contrast: #ffffff;
+    --scrollbar-track: rgba(23, 23, 23, 0.04);
+    --scrollbar-thumb: rgba(23, 23, 23, 0.2);
+  }
+}
+
+@supports not (scrollbar-color: auto) {
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+  *::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+/* ==========================================================================
+   BASE DOCUMENT & SMOKED-GRAPHITE FROSTED DEPTH
+   ========================================================================== */
+html,
+body {
+  margin: 0;
+  min-block-size: 100%;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: "Geist", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+  text-align: start;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-mono-meta {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Restrained smoked-graphite backdrop with subtle upper studio sheen (zero neon blobs) */
+.ambient-canvas {
+  position: relative;
+  min-block-size: 100dvh;
+  background-color: var(--bg-primary);
+  background-image:
+    radial-gradient(ellipse 75% 42% at 50% -4%, rgba(117, 167, 255, 0.055), transparent 68%),
+    linear-gradient(180deg, var(--bg-primary) 0%, var(--bg-deepest) 100%);
+  background-attachment: fixed;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) .ambient-canvas {
+  background-image:
+    radial-gradient(ellipse 75% 40% at 50% -4%, rgba(37, 99, 235, 0.045), transparent 66%),
+    linear-gradient(180deg, #f7f7f8 0%, #efeff2 100%);
+}
+
+h1, h2, h3, h4 {
+  text-wrap: balance;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+p, li {
+  text-wrap: pretty;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.prose-measure {
+  max-width: 68ch;
+  overflow-wrap: break-word;
+}
+
+/* ==========================================================================
+   SMOKED-GRAPHITE FROSTED GLASS SURFACES & INTERACTIVE MOTION
+   ========================================================================== */
+.glass-card {
+  background: var(--glass-base);
+  backdrop-filter: var(--blur-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-inset);
+  transition: border-color 160ms var(--ease-out),
+    background-color 160ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
+}
+
+.glass-card-elevated {
+  background: var(--glass-elevated);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid var(--glass-border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.glass-subtle {
+  background: var(--glass-subtle);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.glass-nav {
+  background: var(--glass-nav);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid var(--glass-border-strong);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.34), inset 0 1px 0 var(--glass-inset);
+}
+
+.glass-interactive {
+  &:hover {
+    border-color: var(--glass-border-strong);
+    background-color: rgba(36, 36, 40, 0.78);
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) .glass-interactive:hover {
+  background-color: rgba(255, 255, 255, 0.9);
+}
+
+/* Tactile Smoked-Glass Buttons */
+.glass-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-block-size: 36px;
+  min-inline-size: 36px;
+  padding: 0.5rem 0.95rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform 140ms var(--ease-out),
+    opacity 140ms ease,
+    background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out);
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  @media (pointer: coarse) {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+  }
+}
+
+.glass-btn-primary {
+  background: var(--accent-blue);
+  color: var(--brand-contrast);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+
+  &:hover:not(:disabled) {
+    background: #8ab6ff;
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) .glass-btn-primary {
+  background: #171717;
+  color: #ffffff;
+  border-color: rgba(0, 0, 0, 0.16);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+
+  &:hover:not(:disabled) {
+    background: #2b2b2b;
+  }
+}
+
+.glass-btn-secondary {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  border: 1px solid var(--glass-border-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  &:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(237, 237, 237, 0.22);
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) .glass-btn-secondary {
+  background: rgba(255, 255, 255, 0.78);
+  &:hover:not(:disabled) {
+    background: #ffffff;
+  }
+}
+
+.glass-btn-danger {
+  background: var(--weak-bg);
+  color: var(--accent-rose);
+  border: 1px solid var(--weak-border);
+
+  &:hover:not(:disabled) {
+    background: rgba(229, 72, 77, 0.16);
+    border-color: rgba(229, 72, 77, 0.42);
+  }
+}
+
+/* ==========================================================================
+   ACCESSIBILITY, FOCUS & FORM CONTROLS
+   ========================================================================== */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus {
+  position: fixed;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  z-index: 100;
+  padding: 0.65rem 1rem;
+  border-radius: 0.75rem;
+  background: var(--accent-blue);
+  color: #0b101b;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+:where(a:any-link, button, input, select, textarea, [tabindex="0"]):focus-visible {
+  outline: 2.5px solid var(--accent-blue);
+  outline-offset: 2px;
+}
+
+.glass-input {
+  font: inherit;
+  font-size: max(1rem, 1em);
+  min-block-size: 46px;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 0.75rem;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  inline-size: 100%;
+  box-sizing: border-box;
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+
+  &::placeholder {
+    color: var(--text-muted);
+  }
+
+  &:focus {
+    outline: none;
+    border-color: var(--accent-blue);
+    background: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 0 0 3px rgba(117, 167, 255, 0.16);
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) .glass-input {
+  background: rgba(255, 255, 255, 0.78);
+  &:focus {
+    background: #ffffff;
+  }
+}
+
+@media (pointer: coarse) {
+  .glass-input {
+    min-block-size: 50px;
+  }
+}
+
+.error-msg {
+  display: none;
+  color: var(--accent-rose);
+  font-size: 0.84rem;
+  margin-block-start: 0.35rem;
+  font-weight: 500;
+}
+
+:is(.glass-input:user-invalid, .glass-input.user-invalid-fallback) {
+  border-color: var(--weak-border);
+  background: rgba(241, 139, 165, 0.08);
+}
+
+:is(.glass-input:user-invalid, .glass-input.user-invalid-fallback) ~ .error-msg {
+  display: block;
+}
+
+.glass-input:user-valid {
+  border-color: rgba(84, 214, 160, 0.45);
+}
+
+/* Single-line filename keeping extension visible */
+.filename-trunc {
+  display: flex;
+  white-space: nowrap;
+  min-inline-size: 0;
+}
+.filename-trunc > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   PROGRESS BAR & CIRCULAR RING (Native <progress> Semantics)
+   ========================================================================== */
+progress.linear-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  border-radius: 1e5px;
+  inline-size: 100%;
+  block-size: 0.55rem;
+  background: rgba(255, 255, 255, 0.08);
+  container-type: inline-size;
+  --progress-bar-indeterminate-size: 32%;
+  --progress-bar-indeterminate-animation-duration: 1.5s;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) progress.linear-progress {
+  background: rgba(15, 23, 42, 0.1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.linear-progress {
+    --progress-bar-indeterminate-animation-duration: 10s;
+  }
+}
+
+progress.linear-progress::-webkit-progress-bar {
+  background: transparent;
+}
+progress.linear-progress::-webkit-progress-value {
+  background: var(--progress-fill, var(--accent-blue));
+  border-radius: 1e5px;
+  transition: inline-size 0.35s var(--ease-out);
+  animation: var(--progress-bar-animation, revert-rule);
+}
+progress.linear-progress::-moz-progress-bar {
+  background: var(--progress-fill, var(--accent-blue));
+  border-radius: 1e5px;
+  transition: inline-size 0.35s var(--ease-out);
+  animation: var(--progress-bar-animation, revert-rule);
+}
+
+progress.linear-progress:indeterminate {
+  --progress-bar-animation: progress-bar-indeterminate var(--progress-bar-indeterminate-animation-duration) infinite linear;
+}
+
+@keyframes progress-bar-indeterminate {
+  from, to {
+    inline-size: var(--progress-bar-indeterminate-size);
+    margin-right: auto;
+  }
+  from { translate: -100%; }
+  to { translate: 100cqi; }
+}
+
+.progress-ring-wrapper {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: var(--ring-size, 112px);
+  block-size: var(--ring-size, 112px);
+}
+
+progress.progress-ring {
+  appearance: none;
+  --size: var(--ring-size, 112px);
+  --thickness: var(--ring-thickness, 12px);
+  --track-color: rgba(255, 255, 255, 0.1);
+  --fill-color: var(--ring-color, var(--accent-blue));
+  --value: attr(value type(<number>));
+  inline-size: var(--size);
+  block-size: var(--size);
+  border-radius: 50%;
+  border: var(--thickness) solid transparent;
+  background: conic-gradient(var(--fill-color) calc(var(--value) * 1%), var(--track-color) 0);
+  background-clip: border-area;
+  background-origin: border-box;
+  transition: --value 0s ease-in-out;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) progress.progress-ring {
+  --track-color: rgba(15, 23, 42, 0.1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  progress.progress-ring {
+    transition-duration: 0.45s;
+  }
+}
+
+progress.progress-ring::-webkit-progress-bar,
+progress.progress-ring::-webkit-progress-value,
+progress.progress-ring::-moz-progress-bar {
+  display: none;
+  background: none;
+}
+
+@supports not (background-clip: border-area) {
+  progress.progress-ring {
+    border: 0;
+    mask-image: radial-gradient(
+      transparent calc(50% - var(--thickness)),
+      black calc(50% - var(--thickness) + 0.5px)
+    );
+  }
+}
+
+@media (forced-colors: active) {
+  progress.progress-ring {
+    forced-color-adjust: none;
+    --fill-color: CanvasText;
+    --track-color: Canvas;
+  }
+}
+
+.progress-ring-content {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   NATIVE MODAL <dialog> ENTRY/EXIT TRANSITIONS (animate-to-from-top-layer)
+   ========================================================================== */
+dialog.glass-dialog {
+  opacity: 0;
+  margin: auto;
+  border: 1px solid var(--glass-border-strong);
+  border-radius: var(--radius-xl);
+  background: var(--glass-modal);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  color: var(--text-primary);
+  padding: 0;
+  max-inline-size: min(46rem, calc(100dvw - 2rem));
+  max-block-size: min(88dvh, 46rem);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: scale(0.95) translateY(8px);
+  }
+}
+
+dialog.glass-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.glass-dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+  @starting-style {
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transform: scale(1) translateY(0);
+    @starting-style {
+      transform: scale(0.95) translateY(8px);
+    }
+  }
+}
+
+dialog.glass-dialog::backdrop {
+  background-color: rgba(6, 8, 12, 0);
+  backdrop-filter: blur(0px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.glass-dialog[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgba(6, 8, 12, 0.65);
+  backdrop-filter: blur(6px);
+  @starting-style {
+    background-color: rgba(6, 8, 12, 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.glass-dialog,
+  dialog.glass-dialog::backdrop {
+    transition-duration: 0.1s;
+  }
+}
+
+/* ==========================================================================
+   ACCESSIBLE POPOVER TOGGLETIPS (GlassTooltip)
+   ========================================================================== */
+[popover].glass-tooltip-popover {
+  max-inline-size: min(18rem, 85dvw);
+  padding: 0.6rem 0.85rem;
+  border-radius: 0.75rem;
+  background: var(--glass-modal);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--glass-border-strong);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+
+@supports (position-area: block-start) {
+  [popover].glass-tooltip-popover {
+    inset: auto;
+    margin: 0;
+    margin-block-end: 0.5rem;
+    position-area: block-start;
+    position-try-fallbacks: flip-block, flip-inline;
+  }
+}
+
+/* ==========================================================================
+   RESPONSIVE DATA TABLE
+   ========================================================================== */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(560px, 75dvh);
+  container-type: inline-size;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--glass-subtle);
+  backdrop-filter: blur(18px);
+}
+
+.responsive-table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: start;
+}
+
+.responsive-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--bg-tertiary);
+}
+
+.responsive-table th,
+.responsive-table td {
+  padding: 0.8rem 1rem;
+  border-block-end: 1px solid var(--glass-border);
+  vertical-align: middle;
+}
+
+.responsive-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  background: rgba(23, 25, 29, 0.9);
+  font-weight: 600;
+  z-index: 1;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) .responsive-table tbody th {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+@container (width < 600px) {
+  .responsive-table,
+  .responsive-table thead,
+  .responsive-table tbody,
+  .responsive-table tr,
+  .responsive-table th,
+  .responsive-table td {
+    display: block;
+  }
+
+  .responsive-table thead {
+    display: none;
+  }
+
+  .responsive-table tbody tr {
+    margin-block-end: 1rem;
+    border-block-end: 2px solid var(--glass-border);
+  }
+
+  .responsive-table tbody th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: var(--bg-tertiary);
+  }
+
+  .responsive-table td::before {
+    content: attr(data-label) ": ";
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+}
+
+/* ==========================================================================
+   VIEW ENTRANCE & GLASS SKELETON LOADERS
+   ========================================================================== */
+@keyframes glass-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-view-enter {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: glass-fade-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@keyframes glass-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.glass-skeleton {
+  border-radius: 0.625rem;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+
+  @media (prefers-reduced-motion: no-preference) {
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.04) 25%,
+      rgba(255, 255, 255, 0.1) 50%,
+      rgba(255, 255, 255, 0.04) 75%
+    );
+    background-size: 200% 100%;
+    animation: glass-shimmer 1.8s ease-in-out infinite;
+  }
+}
+
+/* ==========================================================================
+   PUBLIC LANDING PAGE — SCROLLSPY, RESTRAINED REVEAL MOTION & FAQ ACCORDION
+   ========================================================================== */
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+nav.landing-scrollspy {
+  scroll-target-group: auto;
+}
+
+nav.landing-scrollspy a:is(:target-current, .target-current) {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--glass-border-strong);
+}
+
+/* Single calm hero entrance (no looping float or 3D wobble) */
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hero-stagger-1,
+.hero-stagger-2,
+.hero-stagger-3,
+.hero-stagger-4 {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: hero-rise 360ms var(--ease-out) both;
+  }
+}
+.hero-stagger-2 { animation-delay: 45ms; }
+.hero-stagger-3 { animation-delay: 90ms; }
+.hero-stagger-4 { animation-delay: 135ms; }
+
+/* Scroll-triggered section entrance */
+.reveal-section {
+  @media (prefers-reduced-motion: no-preference) {
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity 380ms var(--ease-out),
+      transform 380ms var(--ease-out);
+  }
+}
+
+.reveal-section.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Native <details> FAQ Accordion with discrete ::details-content transition */
+.faq-accordion details {
+  background: var(--glass-base);
+  backdrop-filter: var(--blur-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-inset);
+  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+
+  &:hover {
+    border-color: var(--glass-border-strong);
+  }
+
+  &[open] {
+    border-color: var(--brand-border);
+  }
+}
+
+.faq-accordion summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  font-weight: 500;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  cursor: pointer;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  &::after {
+    content: "";
+    inline-size: 0.55rem;
+    block-size: 0.55rem;
+    flex-shrink: 0;
+    border-inline-end: 1.5px solid var(--accent-blue);
+    border-block-end: 1.5px solid var(--accent-blue);
+    transform: rotate(-45deg);
+    @media (prefers-reduced-motion: no-preference) {
+      transition: transform 200ms var(--ease-out);
+    }
+  }
+}
+
+.faq-accordion details[open] > summary::after {
+  transform: rotate(45deg);
+}
+
+.faq-accordion details::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.faq-accordion details:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .faq-accordion details::details-content {
+    transition: block-size, content-visibility, display;
+    transition-duration: 240ms;
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
+  }
+}
+
