@@ -45,15 +45,33 @@ from .rag_engine import rag_engine
 from .seed_demo import seed_demo_data
 
 
+import threading
+
+_BOOTSTRAPPED = False
+_BOOTSTRAP_LOCK = threading.Lock()
+
+
+def ensure_bootstrapped() -> None:
+    """Initialize SQLite schema and seed demo credentials once (safe for serverless cold starts)."""
+    global _BOOTSTRAPPED
+    if _BOOTSTRAPPED:
+        return
+    with _BOOTSTRAP_LOCK:
+        if _BOOTSTRAPPED:
+            return
+        init_db()
+        db = SessionLocal()
+        try:
+            seed_demo_data(db)
+        finally:
+            db.close()
+        _BOOTSTRAPPED = True
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Initialize SQLite schema and ensure clean demo login account exists."""
-    init_db()
-    db = SessionLocal()
-    try:
-        seed_demo_data(db)
-    finally:
-        db.close()
+    ensure_bootstrapped()
     yield
 
 
@@ -71,6 +89,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def bootstrap_on_request(request, call_next):
+    ensure_bootstrapped()
+    return await call_next(request)
 
 
 def _user_out(user: User) -> UserOut:

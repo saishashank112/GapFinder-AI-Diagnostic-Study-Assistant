@@ -8,7 +8,10 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-import pymupdf
+try:
+    import pymupdf
+except ImportError:
+    pymupdf = None
 from pypdf import PdfReader
 from sqlalchemy.orm import Session
 
@@ -44,6 +47,8 @@ def _extract_pdf_pages(file_path: Path) -> List[Tuple[int, str, List[str]]]:
     Returns list of (page_number, page_text, detected_headings_on_page).
     """
     try:
+        if pymupdf is None:
+            raise RuntimeError("PyMuPDF not installed; using pypdf fallback.")
         with pymupdf.open(file_path) as doc:
             raw_page_lines: List[Tuple[int, List[Tuple[str, float, bool]]]] = []
             all_sizes: List[float] = []

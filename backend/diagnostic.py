@@ -7,8 +7,18 @@ import math
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
+from collections import Counter
+
+try:
+    import numpy as np
+except ImportError:
+    np = None  # type: ignore[assignment]
+
+try:
+    from sklearn.feature_extraction.text import TfidfVectorizer
+except ImportError:
+    TfidfVectorizer = None  # type: ignore[assignment]
+
 from sqlalchemy.orm import Session
 
 from .database import (
@@ -79,37 +89,74 @@ def classify_topic_gap(correct: float, total: int, exam_frequency: int) -> Dict[
 # Universal Grounded Local Fallbacks (Zero Hardcoded Domain Assumptions)
 # ---------------------------------------------------------------------------
 
+def _dot(v1: List[float], v2: List[float]) -> float:
+    return sum(float(a) * float(b) for a, b in zip(v1, v2))
+
+
 def _extract_tfidf_keyphrases(texts: List[str], top_n: int = 5) -> List[List[str]]:
     """Extract top distinctive keyphrases per document/page segment using TF-IDF."""
     if not texts:
         return []
-    try:
-        vec = TfidfVectorizer(
-            stop_words="english",
-            ngram_range=(1, 2),
-            max_features=400,
-            token_pattern=r"(?u)\b[A-Za-z][A-Za-z0-9\-]{2,}\b",
-        )
-        mat = vec.fit_transform(texts)
-        names = np.array(vec.get_feature_names_out())
-        results: List[List[str]] = []
-        for row_idx in range(mat.shape[0]):
-            scores = mat[row_idx].toarray().ravel()
-            top_indices = scores.argsort()[::-1]
-            chosen: List[str] = []
-            for idx in top_indices:
-                if scores[idx] <= 0:
-                    break
-                term = names[idx].strip()
-                # Prefer non-redundant phrases
-                if not any(term in existing or existing in term for existing in chosen):
-                    chosen.append(term.title())
-                if len(chosen) >= top_n:
-                    break
-            results.append(chosen)
-        return results
-    except Exception:
-        return [[] for _ in texts]
+    if TfidfVectorizer is not None and np is not None:
+        try:
+            vec = TfidfVectorizer(
+                stop_words="english",
+                ngram_range=(1, 2),
+                max_features=400,
+                token_pattern=r"(?u)\b[A-Za-z][A-Za-z0-9\-]{2,}\b",
+            )
+            mat = vec.fit_transform(texts)
+            names = np.array(vec.get_feature_names_out())
+            results: List[List[str]] = []
+            for row_idx in range(mat.shape[0]):
+                scores = mat[row_idx].toarray().ravel()
+                top_indices = scores.argsort()[::-1]
+                chosen: List[str] = []
+                for idx in top_indices:
+                    if scores[idx] <= 0:
+                        break
+                    term = names[idx].strip()
+                    if not any(term in existing or existing in term for existing in chosen):
+                        chosen.append(term.title())
+                    if len(chosen) >= top_n:
+                        break
+                results.append(chosen)
+            return results
+        except Exception:
+            pass
+
+    # Pure-Python TF-IDF fallback (used in lean serverless deployments)
+    doc_terms: List[Counter] = []
+    df: Counter = Counter()
+    for txt in texts:
+        words = [
+            w.lower()
+            for w in re.findall(r"\b[A-Za-z][A-Za-z0-9\-]{2,}\b", txt)
+            if w.lower() not in {"the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "have", "has", "not", "but", "can", "all", "one", "two", "use", "using"}
+        ]
+        terms = list(words) + [f"{words[i]} {words[i + 1]}" for i in range(len(words) - 1)]
+        c = Counter(terms)
+        doc_terms.append(c)
+        for k in c:
+            df[k] += 1
+
+    n_docs = len(texts)
+    fallback_results: List[List[str]] = []
+    for c in doc_terms:
+        total = sum(c.values()) or 1
+        scored = [
+            (term, (cnt / total) * (math.log((1 + n_docs) / (1 + df[term])) + 1.0))
+            for term, cnt in c.items()
+        ]
+        scored.sort(key=lambda x: x[1], reverse=True)
+        chosen: List[str] = []
+        for term, _sc in scored:
+            if not any(term in existing or existing in term for existing in chosen):
+                chosen.append(term.title())
+            if len(chosen) >= top_n:
+                break
+        fallback_results.append(chosen)
+    return fallback_results
 
 
 def _fallback_extract_topics(blocks: List[RetrievedChunk]) -> SyllabusTopicsOutput:
@@ -555,7 +602,7 @@ def _fallback_evaluate_short_answer(
 
     ef = LocalDeterministicEmbeddingFunction()
     vecs = ef([student_clean, correct_answer])
-    cos_sim = float(np.dot(np.array(vecs[0]), np.array(vecs[1])))
+    cos_sim = _dot(vecs[0], vecs[1])
     combined = max(0.0, min(1.0, recall * 0.55 + cos_sim * 0.30 + source_precision * 0.15))
 
     is_correct = combined >= 0.42
@@ -753,15 +800,15 @@ def build_topic_map_and_weightage(
             for t in extracted.topics
         ]
         q_texts = [q for q, _ in past_questions_with_citation]
-        t_vecs = np.array(ef(topic_texts), dtype=np.float32)
-        q_vecs = np.array(ef(q_texts), dtype=np.float32)
+        t_vecs = ef(topic_texts)
+        q_vecs = ef(q_texts)
 
         for q_idx, (q_text, q_citation) in enumerate(past_questions_with_citation):
             q_tokens = _tokenize_keywords(q_text)
             best_idx = 0
             best_score = -1.0
             for t_idx, _t_obj in enumerate(extracted.topics):
-                vec_sim = float(np.dot(q_vecs[q_idx], t_vecs[t_idx]))
+                vec_sim = _dot(q_vecs[q_idx], t_vecs[t_idx])
                 t_tokens = _tokenize_keywords(topic_texts[t_idx])
                 lex = len(q_tokens & t_tokens) / max(1, len(q_tokens)) if q_tokens else 0.0
                 score = vec_sim * 0.72 + lex * 0.28

@@ -15,7 +15,9 @@ class Settings:
 
     def __init__(self) -> None:
         self.base_dir: Path = BASE_DIR
-        self.storage_dir: Path = Path(os.getenv("STORAGE_DIR", str(BASE_DIR / "storage")))
+        is_serverless = bool(os.getenv("VERCEL") or os.getenv("NOW_REGION") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+        default_storage = "/tmp/gapfinder_storage" if is_serverless else str(BASE_DIR / "storage")
+        self.storage_dir: Path = Path(os.getenv("STORAGE_DIR", default_storage))
         if not self.storage_dir.is_absolute():
             self.storage_dir = (BASE_DIR / self.storage_dir).resolve()
 
@@ -34,10 +36,19 @@ class Settings:
         self.ensure_directories()
 
     def ensure_directories(self) -> None:
-        """Create required persistent storage folders."""
-        self.storage_dir.mkdir(parents=True, exist_ok=True)
-        self.uploads_dir.mkdir(parents=True, exist_ok=True)
-        self.chroma_dir.mkdir(parents=True, exist_ok=True)
+        """Create required persistent storage folders, falling back to /tmp on read-only hosts."""
+        try:
+            self.storage_dir.mkdir(parents=True, exist_ok=True)
+            self.uploads_dir.mkdir(parents=True, exist_ok=True)
+            self.chroma_dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            self.storage_dir = Path("/tmp/gapfinder_storage")
+            self.uploads_dir = self.storage_dir / "uploads"
+            self.chroma_dir = self.storage_dir / "chroma_db"
+            self.db_path = self.storage_dir / "study_app.db"
+            self.storage_dir.mkdir(parents=True, exist_ok=True)
+            self.uploads_dir.mkdir(parents=True, exist_ok=True)
+            self.chroma_dir.mkdir(parents=True, exist_ok=True)
 
     @property
     def gemini_api_key(self) -> str:

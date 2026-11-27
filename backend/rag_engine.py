@@ -4,15 +4,37 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
+import zlib
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Type, TypeVar
 
-import chromadb
-from chromadb.api.types import Documents, EmbeddingFunction, Embeddings
-import numpy as np
+try:
+    import chromadb
+    from chromadb.api.types import Documents, EmbeddingFunction, Embeddings
+except ImportError:
+    chromadb = None  # type: ignore[assignment]
+    Documents = List[str]  # type: ignore[misc, assignment]
+    Embeddings = List[List[float]]  # type: ignore[misc, assignment]
+
+    class EmbeddingFunction:  # type: ignore[no-redef]
+        @classmethod
+        def __class_getitem__(cls, _item: Any) -> type:
+            return cls
+
+try:
+    import numpy as np
+except ImportError:
+    np = None  # type: ignore[assignment]
+
 from pydantic import BaseModel
-from sklearn.feature_extraction.text import HashingVectorizer
+
+try:
+    from sklearn.feature_extraction.text import HashingVectorizer
+except ImportError:
+    HashingVectorizer = None  # type: ignore[assignment]
+
 from sqlalchemy.orm import Session
 
 from .config import settings
@@ -53,33 +75,66 @@ class LocalDeterministicEmbeddingFunction(EmbeddingFunction[Documents]):
         return LocalDeterministicEmbeddingFunction()
 
     def __init__(self) -> None:
-        self._word_vec = HashingVectorizer(
-            n_features=256,
-            ngram_range=(1, 2),
-            alternate_sign=True,
-            norm=None,
-            lowercase=True,
-        )
-        self._char_vec = HashingVectorizer(
-            n_features=128,
-            analyzer="char_wb",
-            ngram_range=(3, 5),
-            alternate_sign=True,
-            norm=None,
-            lowercase=True,
-        )
+        if HashingVectorizer is not None and np is not None:
+            self._word_vec = HashingVectorizer(
+                n_features=256,
+                ngram_range=(1, 2),
+                alternate_sign=True,
+                norm=None,
+                lowercase=True,
+            )
+            self._char_vec = HashingVectorizer(
+                n_features=128,
+                analyzer="char_wb",
+                ngram_range=(3, 5),
+                alternate_sign=True,
+                norm=None,
+                lowercase=True,
+            )
+        else:
+            self._word_vec = None
+            self._char_vec = None
+
+    @staticmethod
+    def _pure_python_embed_one(text: str) -> List[float]:
+        vec = [0.0] * 384
+        lowered = text.lower()
+        words = re.findall(r"[a-z0-9]+", lowered)
+        for i, w in enumerate(words):
+            h = zlib.crc32(w.encode("utf-8"))
+            idx = h % 256
+            sign = 1.0 if ((h >> 8) & 1) == 0 else -1.0
+            vec[idx] += sign * 1.4
+            if i + 1 < len(words):
+                bg = f"{w} {words[i + 1]}"
+                h2 = zlib.crc32(bg.encode("utf-8"))
+                idx2 = h2 % 256
+                sign2 = 1.0 if ((h2 >> 8) & 1) == 0 else -1.0
+                vec[idx2] += sign2 * 1.4
+        padded = f" {lowered} "
+        for n in (3, 4, 5):
+            for i in range(max(0, len(padded) - n + 1)):
+                gram = padded[i : i + n]
+                hc = zlib.crc32(gram.encode("utf-8"))
+                idxc = 256 + (hc % 128)
+                signc = 1.0 if ((hc >> 8) & 1) == 0 else -1.0
+                vec[idxc] += signc * 0.8
+        norm = math.sqrt(sum(v * v for v in vec)) or 1.0
+        return [v / norm for v in vec]
 
     def __call__(self, input: Documents) -> Embeddings:
         texts = [doc if isinstance(doc, str) else str(doc) for doc in input]
         if not texts:
             return []
-        w_mat = self._word_vec.transform(texts).toarray().astype(np.float32) * 1.4
-        c_mat = self._char_vec.transform(texts).toarray().astype(np.float32) * 0.8
-        combined = np.hstack([w_mat, c_mat])
-        norms = np.linalg.norm(combined, axis=1, keepdims=True)
-        norms[norms == 0] = 1.0
-        normalized = combined / norms
-        return normalized.tolist()
+        if self._word_vec is not None and self._char_vec is not None and np is not None:
+            w_mat = self._word_vec.transform(texts).toarray().astype(np.float32) * 1.4
+            c_mat = self._char_vec.transform(texts).toarray().astype(np.float32) * 0.8
+            combined = np.hstack([w_mat, c_mat])
+            norms = np.linalg.norm(combined, axis=1, keepdims=True)
+            norms[norms == 0] = 1.0
+            normalized = combined / norms
+            return normalized.tolist()
+        return [self._pure_python_embed_one(t) for t in texts]
 
 
 class GeminiEmbeddingFunction(EmbeddingFunction[Documents]):
@@ -123,11 +178,9 @@ class GeminiEmbeddingFunction(EmbeddingFunction[Documents]):
                 config=types.EmbedContentConfig(output_dimensionality=self._dimensions),
             )
             for emb in response.embeddings:
-                arr = np.array(emb.values, dtype=np.float32)
-                norm = float(np.linalg.norm(arr))
-                if norm > 0:
-                    arr = arr / norm
-                all_vectors.append(arr.tolist())
+                vals = [float(v) for v in emb.values]
+                norm = math.sqrt(sum(v * v for v in vals)) or 1.0
+                all_vectors.append([v / norm for v in vals])
         return all_vectors
 
 
@@ -176,10 +229,16 @@ class RagEngine:
 
     def __init__(self) -> None:
         settings.ensure_directories()
-        self._chroma_client = chromadb.PersistentClient(path=str(settings.chroma_dir))
+        self._chroma_client = (
+            chromadb.PersistentClient(path=str(settings.chroma_dir))
+            if chromadb is not None
+            else None
+        )
         self._local_ef = LocalDeterministicEmbeddingFunction()
 
     def _get_local_collection(self):
+        if self._chroma_client is None:
+            return None
         return self._chroma_client.get_or_create_collection(
             name="student_materials_local",
             embedding_function=self._local_ef,
@@ -187,6 +246,8 @@ class RagEngine:
         )
 
     def _get_gemini_collection(self, api_key: str):
+        if self._chroma_client is None:
+            return None
         ef = GeminiEmbeddingFunction(
             api_key=api_key,
             model_name=settings.gemini_embedding_model,
@@ -207,9 +268,11 @@ class RagEngine:
         return genai.Client(api_key=api_key)
 
     def upsert_chunks(self, chunk_records: List[Dict[str, Any]]) -> str:
-        """Index chunk records into local ChromaDB (and Gemini collection when API key is configured)."""
+        """Index chunk records into local ChromaDB (or SQLite pure-Python index in serverless mode)."""
         if not chunk_records:
             return "none"
+        if self._chroma_client is None:
+            return "pure_python_hashing_384d"
 
         ids = [r["chroma_id"] for r in chunk_records]
         docs = [r["text"] for r in chunk_records]
@@ -247,7 +310,7 @@ class RagEngine:
         doc_type: str,
     ) -> None:
         """Update doc_type metadata on indexed ChromaDB chunks when a document is re-categorized."""
-        if not chunk_rows:
+        if not chunk_rows or self._chroma_client is None:
             return
         ids = [r.chroma_id for r in chunk_rows]
         metas = [
@@ -286,7 +349,7 @@ class RagEngine:
 
     def delete_document_chunks(self, chroma_ids: List[str]) -> None:
         """Remove deleted document vectors from all Chroma collections."""
-        if not chroma_ids:
+        if not chroma_ids or self._chroma_client is None:
             return
         local_col = self._get_local_collection()
         try:
@@ -304,6 +367,8 @@ class RagEngine:
 
     def reset_user_vectors(self, user_id: int) -> None:
         """Remove all vector entries belonging to a user."""
+        if self._chroma_client is None:
+            return
         for col_name in ("student_materials_local", "student_materials_gemini"):
             try:
                 col = self._chroma_client.get_collection(name=col_name)
@@ -381,6 +446,42 @@ class RagEngine:
                 blocks=[],
             )
 
+        query_tokens = _tokenize_keywords(query_text)
+        candidates: List[RetrievedChunk] = []
+
+        if self._chroma_client is None:
+            rows = count_q.all()
+            q_vec = self._local_ef([query_text])[0]
+            d_vecs = self._local_ef([r.text for r in rows])
+            for row, d_vec in zip(rows, d_vecs):
+                base_sim = max(0.0, min(1.0, sum(a * b for a, b in zip(q_vec, d_vec))))
+                doc_tokens = _tokenize_keywords(f"{row.section_heading} {row.text}")
+                lexical_overlap = (
+                    len(query_tokens & doc_tokens) / max(1, len(query_tokens))
+                    if query_tokens
+                    else 0.0
+                )
+                combined_score = min(1.0, base_sim * 0.78 + lexical_overlap * 0.22)
+                candidates.append(
+                    RetrievedChunk(
+                        chunk_id=str(row.chroma_id),
+                        content=row.text,
+                        citation=f"{row.filename}, Page {row.page_number}",
+                        filename=str(row.filename),
+                        page=int(row.page_number),
+                        section_heading=str(row.section_heading),
+                        doc_type=str(row.doc_type),
+                        similarity=combined_score,
+                    )
+                )
+            candidates.sort(key=lambda c: c.similarity, reverse=True)
+            return StageARetrievalResult(
+                query=query_text,
+                doc_type_filter=doc_type,
+                embedding_backend="pure_python_hashing_384d",
+                blocks=candidates[:top_k],
+            )
+
         fetch_k = min(max(top_k * 2, top_k), available_count)
         api_key = settings.gemini_api_key
         embedding_backend = "local_hashing_384d"
@@ -406,9 +507,6 @@ class RagEngine:
         metas = (results.get("metadatas") or [[]])[0]
         dists = (results.get("distances") or [[]])[0]
         ids = (results.get("ids") or [[]])[0]
-
-        query_tokens = _tokenize_keywords(query_text)
-        candidates: List[RetrievedChunk] = []
 
         for cid, doc_text, meta, dist in zip(ids, docs, metas, dists):
             base_sim = max(0.0, min(1.0, 1.0 - float(dist)))
@@ -561,8 +659,16 @@ class RagEngine:
         return {
             "gemini_configured": has_key,
             "generation_model": settings.gemini_model if has_key else "grounded_local_fallback",
-            "embedding_model": settings.gemini_embedding_model if has_key else "local_hashing_384d",
-            "vector_store": "ChromaDB (persistent)",
+            "embedding_model": (
+                settings.gemini_embedding_model
+                if has_key
+                else ("local_hashing_384d" if self._chroma_client is not None else "pure_python_hashing_384d")
+            ),
+            "vector_store": (
+                "ChromaDB (persistent)"
+                if self._chroma_client is not None
+                else "SQLite + Pure-Python Vector Store (serverless)"
+            ),
             "chunk_counts": chunk_counts,
             "pipeline_separation": {
                 "stage_a_retrieval": {

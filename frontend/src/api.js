@@ -4,6 +4,7 @@
 
 const TOKEN_KEY = 'gapfinder_token';
 const USER_KEY = 'gapfinder_user';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
 export function getStoredToken() {
   try {
@@ -50,7 +51,8 @@ async function request(path, options = {}) {
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(path, { ...options, headers });
+  const url = path.startsWith('http') ? path : `${API_BASE}${path}`;
+  const res = await fetch(url, { ...options, headers });
   let data = null;
   const contentType = res.headers.get('content-type') || '';
   if (contentType.includes('application/json')) {
